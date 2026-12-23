@@ -1,0 +1,27 @@
+
+trigger:
+  - main
+
+pool:
+  vmImage: ubuntu-latest
+
+steps:
+  - task: NodeTool@0
+    inputs:
+      versionSpec: '20.x'
+    displayName: 'Install Node.js'
+
+  - script: |
+      node --version
+      npm --version
+    displayName: 'Check Node and npm versions'
+
+  - script: |
+      cd app
+      npm install
+    displayName: 'Install dependencies'
+
+  - script: |
+      cd app
+      npm run
+    displayName: 'List available npm scripts'
