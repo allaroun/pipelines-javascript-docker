@@ -5,23 +5,72 @@ trigger:
 pool:
   vmImage: ubuntu-latest
 
-steps:
-  - task: NodeTool@0
-    inputs:
-      versionSpec: '20.x'
-    displayName: 'Install Node.js'
+stages:
+  - stage: Build
+    displayName: 'Build Application'
+    jobs:
+      - job: InstallDependencies
+        displayName: 'Install Node.js Dependencies'
+        steps:
+          - task: NodeTool@0
+            inputs:
+              versionSpec: '20.x'
+            displayName: 'Install Node.js'
 
-  - script: |
-      node --version
-      npm --version
-    displayName: 'Check Node and npm versions'
+          - script: |
+              node --version
+              npm --version
+            displayName: 'Verify Node.js Installation'
 
-  - script: |
-      cd app
-      npm install
-    displayName: 'Install dependencies'
+          - script: |
+              npm install
+            workingDirectory: '$(Build.SourcesDirectory)/app'
+            displayName: 'Install Application Dependencies'
 
-  - script: |
-      cd app
-      npm run
-    displayName: 'List available npm scripts'
+  - stage: Test
+    displayName: 'Application Smoke Test'
+    dependsOn: Build
+    jobs:
+      - job: ApplicationTest
+        displayName: 'Validate Express Application'
+        steps:
+          - task: NodeTool@0
+            inputs:
+              versionSpec: '20.x'
+
+          - script: |
+              npm install
+            workingDirectory: '$(Build.SourcesDirectory)/app'
+            displayName: 'Install Dependencies'
+
+          - script: |
+              set -e
+
+              cd "$(Build.SourcesDirectory)/app"
+
+              echo "Starting Express application..."
+
+              npm start > "$(Agent.TempDirectory)/app.log" 2>&1 &
+              APP_PID=$!
+
+              trap 'kill $APP_PID 2>/dev/null || true' EXIT
+
+              echo "Waiting for application to start..."
+
+              for i in {1..15}
+              do
+                if response=$(curl -fsS http://127.0.0.1:8080/); then
+                  if [ "$response" = "Hello World!" ]; then
+                    echo "SUCCESS: Application returned expected response."
+                    echo "$response"
+                    exit 0
+                  fi
+                fi
+
+                sleep 2
+              done
+
+              echo "ERROR: Application health check failed."
+              cat "$(Agent.TempDirectory)/app.log"
+              exit 1
+            displayName: 'Start Application and Run HTTP Smoke Test'
